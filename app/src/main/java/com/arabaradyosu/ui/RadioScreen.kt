@@ -1,6 +1,7 @@
 package com.arabaradyosu.ui
 
 import android.app.TimePickerDialog
+import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +94,7 @@ private val LcdText = Color(0xFF9CFF57)
 private val LcdDim = Color(0xFF5E9A35)
 private val Amber = Color(0xFFFFB300)
 private val NeedleRed = Color(0xFFFF3B30)
+private const val PRESET_COUNT = 8
 
 @Composable
 fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues) {
@@ -106,11 +112,8 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues) {
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(contentPadding)
-    ) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val face: @Composable (Modifier) -> Unit = { mod ->
         RadioFace(
             ui = ui,
             now = now,
@@ -120,90 +123,33 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues) {
             onSleep = { showSleep = true },
             onAlarm = { showAlarm = true },
             onPreset = vm::play,
+            modifier = mod,
         )
+    }
 
-        TabRow(
-            selectedTabIndex = ui.tab.ordinal,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = Amber,
+    if (landscape) {
+        // Telefon tutucuda yan dururken: solda radyo paneli, sağda istasyon listesi.
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
         ) {
-            Tab(
-                selected = ui.tab == Tab.FAVORITES,
-                onClick = { vm.setTab(Tab.FAVORITES) },
-                text = { Text("Favoriler (${ui.favorites.size})") },
+            face(
+                Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
             )
-            Tab(
-                selected = ui.tab == Tab.ALL,
-                onClick = { vm.setTab(Tab.ALL) },
-                text = { Text("Tüm İstasyonlar") },
-            )
+            Column(Modifier.weight(1f)) { StationSection(ui, vm) }
         }
-
-        if (ui.tab == Tab.ALL || ui.favorites.size > 8) {
-            OutlinedTextField(
-                value = ui.query,
-                onValueChange = vm::setQuery,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                singleLine = true,
-                placeholder = { Text("İstasyon veya tür ara (pop, haber, arabesk…)") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (ui.query.isNotEmpty()) {
-                        IconButton(onClick = { vm.setQuery("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Temizle")
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            )
-        }
-
-        Box(Modifier.fillMaxSize()) {
-            val list = ui.visibleStations
-            when {
-                ui.tab == Tab.ALL && ui.loading && ui.stations.isEmpty() ->
-                    CircularProgressIndicator(Modifier.align(Alignment.Center), color = Amber)
-
-                ui.tab == Tab.ALL && ui.listError != null -> Column(
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(ui.listError ?: "", color = MaterialTheme.colorScheme.onBackground)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = vm::refresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Tekrar dene")
-                    }
-                }
-
-                list.isEmpty() -> Text(
-                    if (ui.tab == Tab.FAVORITES && ui.query.isEmpty())
-                        "Henüz favori yok.\n\"Tüm İstasyonlar\" sekmesinden bir istasyonun yanındaki yıldıza dokunun. İlk 6 favori radyonun 1–6 tuşlarına atanır."
-                    else "Sonuç bulunamadı.",
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(32.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it.id }) { st ->
-                        StationRow(
-                            station = st,
-                            isCurrent = st.id == ui.current?.id,
-                            isPlaying = st.id == ui.current?.id && (ui.isPlaying || ui.isBuffering),
-                            isFavorite = ui.isFavorite(st),
-                            onClick = { vm.play(st) },
-                            onFavorite = { vm.toggleFavorite(st) },
-                        )
-                    }
-                }
-            }
+    } else {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
+        ) {
+            face(Modifier)
+            StationSection(ui, vm)
         }
     }
 
@@ -224,6 +170,93 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues) {
     }
 }
 
+@Composable
+private fun StationSection(ui: UiState, vm: MainViewModel) {
+    TabRow(
+        selectedTabIndex = ui.tab.ordinal,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = Amber,
+    ) {
+        Tab(
+            selected = ui.tab == Tab.FAVORITES,
+            onClick = { vm.setTab(Tab.FAVORITES) },
+            text = { Text("Favoriler (${ui.favorites.size})") },
+        )
+        Tab(
+            selected = ui.tab == Tab.ALL,
+            onClick = { vm.setTab(Tab.ALL) },
+            text = { Text("Tüm İstasyonlar") },
+        )
+    }
+
+    if (ui.tab == Tab.ALL || ui.favorites.size > 8) {
+        OutlinedTextField(
+            value = ui.query,
+            onValueChange = vm::setQuery,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            singleLine = true,
+            placeholder = { Text("İstasyon veya tür ara (pop, haber, arabesk…)") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (ui.query.isNotEmpty()) {
+                    IconButton(onClick = { vm.setQuery("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Temizle")
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        val list = ui.visibleStations
+        when {
+            ui.tab == Tab.ALL && ui.loading && ui.stations.isEmpty() ->
+                CircularProgressIndicator(Modifier.align(Alignment.Center), color = Amber)
+
+            ui.tab == Tab.ALL && ui.listError != null -> Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(ui.listError ?: "", color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = vm::refresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Tekrar dene")
+                }
+            }
+
+            list.isEmpty() -> Text(
+                if (ui.tab == Tab.FAVORITES && ui.query.isEmpty())
+                    "Henüz favori yok.\n\"Tüm İstasyonlar\" sekmesinden bir istasyonun yanındaki yıldıza dokunun. İlk $PRESET_COUNT favori radyonun hafıza tuşlarına atanır."
+                else "Sonuç bulunamadı.",
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(32.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(list, key = { it.id }) { st ->
+                    StationRow(
+                        station = st,
+                        isCurrent = st.id == ui.current?.id,
+                        isPlaying = st.id == ui.current?.id && (ui.isPlaying || ui.isBuffering),
+                        isFavorite = ui.isFavorite(st),
+                        onClick = { vm.play(st) },
+                        onFavorite = { vm.toggleFavorite(st) },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RadioFace(
@@ -235,9 +268,10 @@ private fun RadioFace(
     onSleep: () -> Unit,
     onAlarm: () -> Unit,
     onPreset: (Station) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(12.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -304,51 +338,58 @@ private fun RadioFace(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KnobButton(Icons.Filled.Bedtime, "Uyku zamanlayıcısı", 44, onSleep, active = ui.sleepEnd > now)
-            KnobButton(Icons.Filled.SkipPrevious, "Önceki istasyon", 52, onPrev)
+            KnobButton(Icons.Filled.Bedtime, "Uyku zamanlayıcısı", 58, onSleep, active = ui.sleepEnd > now)
+            KnobButton(Icons.Filled.SkipPrevious, "Önceki istasyon", 68, onPrev)
             KnobButton(
                 if (ui.isPlaying || ui.isBuffering) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                 if (ui.isPlaying) "Durdur" else "Çal",
-                68, onPlay, highlight = true,
+                88, onPlay, highlight = true,
             )
-            KnobButton(Icons.Filled.SkipNext, "Sonraki istasyon", 52, onNext)
-            KnobButton(Icons.Filled.Alarm, "Radyo alarmı", 44, onAlarm, active = ui.alarm.enabled)
+            KnobButton(Icons.Filled.SkipNext, "Sonraki istasyon", 68, onNext)
+            KnobButton(Icons.Filled.Alarm, "Radyo alarmı", 58, onAlarm, active = ui.alarm.enabled)
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // Hafıza tuşları 1–6 = ilk 6 favori
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (i in 0 until 6) {
-                val st = ui.favorites.getOrNull(i)
-                val selected = st != null && st.id == ui.current?.id
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                if (selected) listOf(Amber, Color(0xFFB57F00))
-                                else listOf(Color(0xFFE4E7EB), Color(0xFF9EA4AD))
+        // Hafıza tuşları: ilk 8 favori, iki sıra halinde
+        for (rowIdx in 0 until PRESET_COUNT / 4) {
+            if (rowIdx > 0) Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (col in 0 until 4) {
+                    val i = rowIdx * 4 + col
+                    val st = ui.favorites.getOrNull(i)
+                    val selected = st != null && st.id == ui.current?.id
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    if (selected) listOf(Amber, Color(0xFFB57F00))
+                                    else listOf(Color(0xFFE4E7EB), Color(0xFF9EA4AD))
+                                )
                             )
+                            .border(1.dp, Color(0xFF15161A), RoundedCornerShape(8.dp))
+                            .clickable(enabled = st != null) { st?.let(onPreset) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            "${i + 1}",
+                            fontWeight = FontWeight.Bold,
+                            color = if (st == null) Color(0xFF6B7079) else Color(0xFF1C1D20),
+                            fontSize = 20.sp,
                         )
-                        .clickable(enabled = st != null) { st?.let(onPreset) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        "${i + 1}",
-                        fontWeight = FontWeight.Bold,
-                        color = if (st == null) Color(0xFF6B7079) else Color(0xFF1C1D20),
-                        fontSize = 15.sp,
-                    )
-                    Text(
-                        st?.name?.take(7) ?: "—",
-                        fontSize = 9.sp,
-                        color = Color(0xFF2A2C30),
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                    )
+                        Text(
+                            st?.name ?: "—",
+                            fontSize = 11.sp,
+                            color = Color(0xFF2A2C30),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -421,7 +462,7 @@ private fun KnobButton(
             icon,
             contentDescription = label,
             tint = if (active) Color(0xFFD84315) else Color(0xFF1C1D20),
-            modifier = Modifier.size((sizeDp * 0.5f).dp),
+            modifier = Modifier.size((sizeDp * 0.52f).dp),
         )
     }
 }

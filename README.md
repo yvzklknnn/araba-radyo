@@ -13,7 +13,8 @@ Reklamsız, sade bir Türk radyosu uygulaması. Eski bir araba radyosu görünü
 
 - Türkiye'deki yüzlerce canlı radyo istasyonu (liste: herkese açık [Radio Browser](https://www.radio-browser.info) veritabanı)
 - Arama: istasyon adı veya tür (pop, haber, arabesk, türkü…)
-- Favoriler; ilk 6 favori radyonun **1–6 hafıza tuşlarına** atanır
+- Favoriler; ilk 8 favori radyonun **1–8 hafıza tuşlarına** atanır
+- Telefon tutucuda yatay kullanım: solda radyo paneli, sağda istasyon listesi
 - Ekran kapalıyken çalmaya devam eder; bildirimden, kilit ekranından, kulaklık ve Bluetooth tuşlarından kontrol
 - Çalan şarkının adı (istasyon yayınlıyorsa)
 - **Uyku zamanlayıcısı**: 15 dakika ile 2 saat arası
