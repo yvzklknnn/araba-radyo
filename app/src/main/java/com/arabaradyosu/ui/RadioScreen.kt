@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -363,10 +364,10 @@ private fun RadioFace(
                     val i = rowIdx * 4 + col
                     val st = ui.favorites.getOrNull(i)
                     val selected = st != null && st.id == ui.current?.id
-                    Column(
+                    Box(
                         Modifier
                             .weight(1f)
-                            .height(if (compact) 44.dp else 58.dp)
+                            .height(if (compact) 50.dp else 60.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 Brush.verticalGradient(
@@ -376,22 +377,28 @@ private fun RadioFace(
                             )
                             .border(1.dp, Color(0xFF15161A), RoundedCornerShape(8.dp))
                             .clickable(enabled = st != null) { st?.let(onPreset) }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                     ) {
                         Text(
                             "${i + 1}",
                             fontWeight = FontWeight.Bold,
-                            color = if (st == null) Color(0xFF6B7079) else Color(0xFF1C1D20),
-                            fontSize = if (compact) 16.sp else 20.sp,
+                            color = if (st == null) Color(0xFF6B7079) else Color(0xFF3A3D42),
+                            fontSize = 11.sp,
+                            lineHeight = 12.sp,
+                            modifier = Modifier.align(Alignment.TopStart),
                         )
                         Text(
                             st?.name ?: "—",
-                            fontSize = 11.sp,
-                            color = Color(0xFF2A2C30),
-                            maxLines = 1,
+                            fontWeight = FontWeight.Bold,
+                            color = if (st == null) Color(0xFF6B7079) else Color(0xFF1C1D20),
+                            fontSize = if (compact) 13.sp else 14.sp,
+                            lineHeight = if (compact) 15.sp else 16.sp,
+                            maxLines = if (compact) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(top = 6.dp),
                         )
                     }
                 }

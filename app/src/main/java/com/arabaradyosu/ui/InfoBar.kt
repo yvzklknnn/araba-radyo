@@ -1,6 +1,7 @@
 package com.arabaradyosu.ui
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +11,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,7 +127,8 @@ private val Amber = Color(0xFFFFB300)
 fun TopInfoBar(info: InfoViewModel, compact: Boolean) {
     val weather by info.weather.collectAsStateWithLifecycle()
     val quotes by info.quotes.collectAsStateWithLifecycle()
-    val h = if (compact) 52.dp else 60.dp
+    val h = if (compact) 60.dp else 68.dp
+    val context = LocalContext.current
 
     Row(
         Modifier
@@ -129,6 +138,33 @@ fun TopInfoBar(info: InfoViewModel, compact: Boolean) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Android ana ekranına dönüş
+        Box(
+            Modifier
+                .size(if (compact) 44.dp else 48.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFFF1F3F5), Color(0xFFC9CED6), Color(0xFF8A9099))))
+                .border(2.dp, Color(0xFF15161A), CircleShape)
+                .clickable {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_MAIN)
+                                .addCategory(Intent.CATEGORY_HOME)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Home,
+                contentDescription = "Ana ekran",
+                tint = Color(0xFF1C1D20),
+                modifier = Modifier.size(if (compact) 26.dp else 28.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+
         // Sol: hava durumu
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             val w = weather
@@ -190,13 +226,14 @@ private fun Clock(modifier: Modifier, compact: Boolean) {
             color = Lcd,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
-            fontSize = if (compact) 22.sp else 26.sp,
-            lineHeight = if (compact) 24.sp else 28.sp,
+            fontSize = if (compact) 32.sp else 38.sp,
+            lineHeight = if (compact) 34.sp else 40.sp,
         )
         Text(
             dateFmt.format(date),
             color = LcdDim,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            lineHeight = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

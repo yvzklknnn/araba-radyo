@@ -156,6 +156,10 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Önceki/sonraki istasyon: favoriler varsa onlar arasında, yoksa listede gezinir. */
     fun skip(delta: Int) {
+        controller?.let { c ->
+            if (delta > 0) c.seekToNext() else c.seekToPrevious()
+            return
+        }
         val s = _ui.value
         val list = s.favorites.ifEmpty { s.visibleStations }
         if (list.isEmpty()) return

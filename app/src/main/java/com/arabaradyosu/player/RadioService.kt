@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -26,6 +27,7 @@ import com.arabaradyosu.R
 import com.arabaradyosu.alarm.RadioAlarm
 import com.arabaradyosu.data.Prefs
 import com.arabaradyosu.data.Station
+import com.arabaradyosu.data.StationRepository
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -122,7 +124,7 @@ class RadioService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, StationSwitchingPlayer(player))
             .setSessionActivity(openApp)
             .setCallback(object : MediaSession.Callback {
                 override fun onAddMediaItems(
@@ -159,6 +161,48 @@ class RadioService : MediaSessionService() {
             handler.removeCallbacks(resumeAfterCall)
             handler.postDelayed(resumeAfterCall, 2_000)
         }
+    }
+
+    /**
+     * Direksiyon, kulaklık, Bluetooth ve bildirim üzerindeki ileri/geri tuşları
+     * canlı yayında ileri sarma yapamaz; bunun yerine favoriler arasında gezinir.
+     */
+    private inner class StationSwitchingPlayer(p: Player) : ForwardingPlayer(p) {
+        override fun getAvailableCommands(): Player.Commands =
+            super.getAvailableCommands().buildUpon()
+                .addAll(
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_FORWARD,
+                    Player.COMMAND_SEEK_BACK,
+                )
+                .build()
+
+        override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
+        override fun hasNextMediaItem(): Boolean = true
+        override fun hasPreviousMediaItem(): Boolean = true
+        override fun seekToNext() = switchStation(1)
+        override fun seekToPrevious() = switchStation(-1)
+        override fun seekToNextMediaItem() = switchStation(1)
+        override fun seekToPreviousMediaItem() = switchStation(-1)
+        override fun seekForward() = switchStation(1)
+        override fun seekBack() = switchStation(-1)
+    }
+
+    private fun switchStation(delta: Int) {
+        val repo = StationRepository(this)
+        val list = repo.favorites().ifEmpty { repo.cachedStations() }
+        if (list.isEmpty()) return
+        val currentId = player.currentMediaItem?.mediaId
+        val idx = list.indexOfFirst { it.id == currentId }
+        val next = if (idx < 0) list.first() else list[((idx + delta) % list.size + list.size) % list.size]
+        repo.saveLast(next)
+        stoppedForCall = false
+        player.setMediaItem(mediaItemFor(next))
+        player.prepare()
+        player.play()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
