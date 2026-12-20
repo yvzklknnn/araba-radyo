@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- krom çerçeve -->
+    <path android:fillColor="#FFC9CED6"
+        android:pathData="M25,34h58a4,4 0 0 1 4,4v32a4,4 0 0 1 -4,4h-58a4,4 0 0 1 -4,-4v-32a4,4 0 0 1 4,-4z"/>
+    <!-- gövde -->
+    <path android:fillColor="#FF2B2D31"
+        android:pathData="M26,37h56a2,2 0 0 1 2,2v30a2,2 0 0 1 -2,2h-56a2,2 0 0 1 -2,-2v-30a2,2 0 0 1 2,-2z"/>
+    <!-- frekans skalası -->
+    <path android:fillColor="#FFF4C66A"
+        android:pathData="M30,41h48a1.5,1.5 0 0 1 1.5,1.5v9a1.5,1.5 0 0 1 -1.5,1.5h-48a1.5,1.5 0 0 1 -1.5,-1.5v-9a1.5,1.5 0 0 1 1.5,-1.5z"/>
+    <path android:strokeColor="#FF4A3508" android:strokeWidth="1"
+        android:pathData="M33,52v-4M37,52v-2.5M41,52v-4M45,52v-2.5M49,52v-4M53,52v-2.5M57,52v-4M61,52v-2.5M65,52v-4M69,52v-2.5M73,52v-4M77,52v-2.5"/>
+    <!-- ibre -->
+    <path android:strokeColor="#FFE53935" android:strokeWidth="1.8"
+        android:pathData="M58,40v14"/>
+    <!-- sol düğme -->
+    <path android:fillColor="#FFC9CED6"
+        android:pathData="M28,63a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z"/>
+    <path android:fillColor="#FF8A9099"
+        android:pathData="M30.5,63a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0z"/>
+    <!-- sağ düğme -->
+    <path android:fillColor="#FFC9CED6"
+        android:pathData="M68,63a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z"/>
+    <path android:fillColor="#FF8A9099"
+        android:pathData="M70.5,63a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0z"/>
+    <!-- hafıza tuşları -->
+    <path android:fillColor="#FFE4E7EB"
+        android:pathData="M44,59h4v8h-4zM50,59h4v8h-4zM56,59h4v8h-4zM62,59h3.5v8h-3.5z"/>
+</vector>

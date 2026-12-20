@@ -1,0 +1,193 @@
+package com.arabaradyosu.player
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import com.arabaradyosu.MainActivity
+import com.arabaradyosu.R
+import com.arabaradyosu.alarm.RadioAlarm
+import com.arabaradyosu.data.Prefs
+import com.arabaradyosu.data.Station
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+
+/**
+ * Arka planda radyo çalan servis. Bildirim, kilit ekranı, kulaklık ve Bluetooth
+ * kontrollerini Media3 MediaSession sağlar.
+ */
+class RadioService : MediaSessionService() {
+
+    private var session: MediaSession? = null
+    private lateinit var player: ExoPlayer
+    private val handler = Handler(Looper.getMainLooper())
+    private var retriedOnce = false
+
+    private val sleepRunnable = Runnable {
+        player.stop()
+        Prefs.setSleepEnd(this, 0L)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                // Canlı yayınlarda kısa kopmalar olur: bir kez yeniden dene.
+                if (!retriedOnce && player.currentMediaItem != null) {
+                    retriedOnce = true
+                    handler.postDelayed({
+                        player.prepare()
+                        player.play()
+                    }, 1500)
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) retriedOnce = false
+            }
+        })
+
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        session = MediaSession.Builder(this, player)
+            .setSessionActivity(openApp)
+            .setCallback(object : MediaSession.Callback {
+                override fun onAddMediaItems(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    mediaItems: MutableList<MediaItem>,
+                ): ListenableFuture<MutableList<MediaItem>> {
+                    // Uygulamadan gelen öğelerin yayın adresini geri koy.
+                    val resolved = mediaItems.map { item ->
+                        val uri = item.requestMetadata.mediaUri
+                        if (uri != null) item.buildUpon().setUri(uri).build() else item
+                    }.toMutableList()
+                    return Futures.immediateFuture(resolved)
+                }
+            })
+            .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_SLEEP -> setSleepTimer(intent.getIntExtra(EXTRA_MINUTES, 0))
+            ACTION_ALARM -> startAlarm()
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun setSleepTimer(minutes: Int) {
+        handler.removeCallbacks(sleepRunnable)
+        if (minutes > 0) {
+            val ms = minutes * 60_000L
+            handler.postDelayed(sleepRunnable, ms)
+            Prefs.setSleepEnd(this, System.currentTimeMillis() + ms)
+        } else {
+            Prefs.setSleepEnd(this, 0L)
+        }
+    }
+
+    private fun startAlarm() {
+        val station = RadioAlarm.settings(this).station ?: run {
+            stopSelf()
+            return
+        }
+        // Alarmla başlatıldığımızda hemen ön plana geçmeliyiz; Media3 bildirimi
+        // aynı kimlikle (1001) bunun yerini alır.
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(ALARM_CHANNEL, getString(R.string.alarm_channel), NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = NotificationCompat.Builder(this, ALARM_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(station.name)
+            .build()
+        ServiceCompat.startForeground(
+            this, MEDIA_NOTIFICATION_ID, notification,
+            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
+        )
+        player.setMediaItem(mediaItemFor(station))
+        player.prepare()
+        player.play()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val p = session?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        Prefs.setSleepEnd(this, 0L)
+        session?.run {
+            player.release()
+            release()
+        }
+        session = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_SLEEP = "com.arabaradyosu.SLEEP"
+        const val ACTION_ALARM = "com.arabaradyosu.ALARM"
+        const val EXTRA_MINUTES = "minutes"
+        private const val ALARM_CHANNEL = "alarm"
+        private const val MEDIA_NOTIFICATION_ID = 1001
+
+        fun mediaItemFor(station: Station): MediaItem {
+            val uri = Uri.parse(station.url)
+            val meta = MediaMetadata.Builder()
+                .setTitle(station.name)
+                .setStation(station.name)
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .apply { if (station.favicon.isNotBlank()) setArtworkUri(Uri.parse(station.favicon)) }
+                .build()
+            return MediaItem.Builder()
+                .setMediaId(station.id)
+                .setUri(uri)
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+                .setMediaMetadata(meta)
+                .build()
+        }
+    }
+}

@@ -1,0 +1,31 @@
+<p align="center"><img src="docs/logo.png" width="140" alt="Araba Radyosu logosu"></p>
+
+# Araba Radyosu
+
+Reklamsız, sade bir Türk radyosu uygulaması. Eski bir araba radyosu görünümünde.
+
+## İndir
+
+**[En son APK'yı indir](../../releases/latest)**: sayfadaki `ArabaRadyosu.apk` dosyasını telefona indirip açın.
+İlk kurulumda telefon "bilinmeyen kaynaklardan yükleme" izni isteyebilir.
+
+## Özellikler
+
+- Türkiye'deki yüzlerce canlı radyo istasyonu (liste: herkese açık [Radio Browser](https://www.radio-browser.info) veritabanı)
+- Arama: istasyon adı veya tür (pop, haber, arabesk, türkü…)
+- Favoriler; ilk 6 favori radyonun **1–6 hafıza tuşlarına** atanır
+- Ekran kapalıyken çalmaya devam eder; bildirimden, kilit ekranından, kulaklık ve Bluetooth tuşlarından kontrol
+- Çalan şarkının adı (istasyon yayınlıyorsa)
+- **Uyku zamanlayıcısı**: 15 dakika ile 2 saat arası
+- **Radyo alarmı**: her gün seçilen saatte istasyonu çalarak uyandırır
+- Reklam yok, takip yok, hesap yok
+
+## Derleme
+
+Her `main` gönderiminde GitHub Actions APK'yı derler ve **Releases** sayfasına koyar.
+
+Kendi bilgisayarınızda: Android Studio ile klasörü açın ve **Build › Build APK(s)** deyin.
+
+Sürümler arasında güncelleme yapabilmek için APK hep aynı anahtarla imzalanmalı. Depo ayarlarında
+(**Settings › Secrets and variables › Actions**) şu gizli değişkenler tanımlıysa derleme bu anahtarı kullanır:
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`. Tanımlı değilse geçici bir debug anahtarı kullanılır.
