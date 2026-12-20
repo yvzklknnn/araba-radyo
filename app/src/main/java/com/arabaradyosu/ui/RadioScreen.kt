@@ -97,7 +97,7 @@ private val NeedleRed = Color(0xFFFF3B30)
 private const val PRESET_COUNT = 8
 
 @Composable
-fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues) {
+fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boolean = false) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var showSleep by remember { mutableStateOf(false) }
     var showAlarm by remember { mutableStateOf(false) }
@@ -124,6 +124,7 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues) {
             onAlarm = { showAlarm = true },
             onPreset = vm::play,
             modifier = mod,
+            compact = compact && landscape,
         )
     }
 
@@ -269,11 +270,12 @@ private fun RadioFace(
     onAlarm: () -> Unit,
     onPreset: (Station) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Column(
         modifier
             .fillMaxWidth()
-            .padding(12.dp)
+            .padding(if (compact) 8.dp else 12.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF45484E), Color(0xFF26282C), Color(0xFF1C1D20))))
             .border(2.dp, Brush.verticalGradient(listOf(Chrome, ChromeDark)), RoundedCornerShape(18.dp))
@@ -328,9 +330,11 @@ private fun RadioFace(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-        FrequencyDial(ui.current?.id)
-        Spacer(Modifier.height(12.dp))
+        if (!compact) {
+            Spacer(Modifier.height(10.dp))
+            FrequencyDial(ui.current?.id)
+        }
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
 
         // Kontrol tuşları
         Row(

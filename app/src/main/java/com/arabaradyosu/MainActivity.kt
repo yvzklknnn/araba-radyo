@@ -9,33 +9,64 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import com.arabaradyosu.ui.InfoViewModel
+import com.arabaradyosu.ui.NewsTicker
+import com.arabaradyosu.ui.TopInfoBar
 import com.arabaradyosu.ui.MainViewModel
 import com.arabaradyosu.ui.RadioScreen
 
 class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
+    private val info: InfoViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = AppColors) {
-                val notifPermission = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { }
-                LaunchedEffect(Unit) {
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                val permissions = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestMultiplePermissions()
+                ) { result ->
+                    if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                        result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                    ) info.refreshWeather()
                 }
+                LaunchedEffect(Unit) {
+                    val list = mutableListOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    )
+                    if (Build.VERSION.SDK_INT >= 33) list += Manifest.permission.POST_NOTIFICATIONS
+                    permissions.launch(list.toTypedArray())
+                }
+                // Araç ekranları geniş ve alçaktır: yükseklik azsa sıkı düzen.
+                val compact = LocalConfiguration.current.screenHeightDp < 520
                 Scaffold(containerColor = AppColors.background) { padding ->
-                    RadioScreen(vm, padding)
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                    ) {
+                        TopInfoBar(info, compact)
+                        Box(Modifier.weight(1f)) {
+                            RadioScreen(vm, PaddingValues(0.dp), compact)
+                        }
+                        NewsTicker(info)
+                    }
                 }
             }
         }
