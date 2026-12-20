@@ -198,7 +198,7 @@ private fun StationSection(ui: UiState, vm: MainViewModel) {
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             singleLine = true,
-            placeholder = { Text("İstasyon veya tür ara (pop, haber, arabesk…)") },
+            placeholder = { Text("İstasyon veya tür ara", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (ui.query.isNotEmpty()) {
@@ -342,18 +342,18 @@ private fun RadioFace(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KnobButton(Icons.Filled.Bedtime, "Uyku zamanlayıcısı", 58, onSleep, active = ui.sleepEnd > now)
-            KnobButton(Icons.Filled.SkipPrevious, "Önceki istasyon", 68, onPrev)
+            KnobButton(Icons.Filled.Bedtime, "Uyku zamanlayıcısı", if (compact) 46 else 58, onSleep, active = ui.sleepEnd > now)
+            KnobButton(Icons.Filled.SkipPrevious, "Önceki istasyon", if (compact) 54 else 68, onPrev)
             KnobButton(
                 if (ui.isPlaying || ui.isBuffering) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                 if (ui.isPlaying) "Durdur" else "Çal",
-                88, onPlay, highlight = true,
+                if (compact) 66 else 88, onPlay, highlight = true,
             )
-            KnobButton(Icons.Filled.SkipNext, "Sonraki istasyon", 68, onNext)
-            KnobButton(Icons.Filled.Alarm, "Radyo alarmı", 58, onAlarm, active = ui.alarm.enabled)
+            KnobButton(Icons.Filled.SkipNext, "Sonraki istasyon", if (compact) 54 else 68, onNext)
+            KnobButton(Icons.Filled.Alarm, "Radyo alarmı", if (compact) 46 else 58, onAlarm, active = ui.alarm.enabled)
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
 
         // Hafıza tuşları: ilk 8 favori, iki sıra halinde
         for (rowIdx in 0 until PRESET_COUNT / 4) {
@@ -366,7 +366,7 @@ private fun RadioFace(
                     Column(
                         Modifier
                             .weight(1f)
-                            .height(58.dp)
+                            .height(if (compact) 44.dp else 58.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 Brush.verticalGradient(
@@ -384,7 +384,7 @@ private fun RadioFace(
                             "${i + 1}",
                             fontWeight = FontWeight.Bold,
                             color = if (st == null) Color(0xFF6B7079) else Color(0xFF1C1D20),
-                            fontSize = 20.sp,
+                            fontSize = if (compact) 16.sp else 20.sp,
                         )
                         Text(
                             st?.name ?: "—",

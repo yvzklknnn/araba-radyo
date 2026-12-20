@@ -68,6 +68,8 @@ class InfoViewModel(app: Application) : AndroidViewModel(app) {
     val quotes: StateFlow<List<Quote>> = _quotes.asStateFlow()
     private val _news = MutableStateFlow<List<String>>(emptyList())
     val news: StateFlow<List<String>> = _news.asStateFlow()
+    private val _newsFailed = MutableStateFlow(false)
+    val newsFailed: StateFlow<Boolean> = _newsFailed.asStateFlow()
 
     private var weatherJob: Job? = null
 
@@ -81,7 +83,13 @@ class InfoViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             while (isActive) {
-                runCatching { repo.headlines() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { _news.value = it }
+                val result = runCatching { repo.headlines() }.getOrNull()
+                if (!result.isNullOrEmpty()) {
+                    _news.value = result
+                    _newsFailed.value = false
+                } else if (_news.value.isEmpty()) {
+                    _newsFailed.value = true
+                }
                 delay(if (_news.value.isEmpty()) 60_000L else 10 * 60_000L)
             }
         }
@@ -207,9 +215,8 @@ private fun RatesBox(quotes: List<Quote>, compact: Boolean) {
     }
     Box(
         Modifier
-            .widthIn(min = 150.dp, max = 220.dp)
-            .fillMaxHeight()
-            .padding(vertical = 6.dp)
+            .widthIn(min = 150.dp, max = 230.dp)
+            .height(if (compact) 42.dp else 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFF16240F))
             .border(1.dp, Color(0xFF8A9099), RoundedCornerShape(8.dp))
@@ -228,7 +235,10 @@ private fun RatesBox(quotes: List<Quote>, compact: Boolean) {
                 label = "rates",
             ) { item ->
                 Column {
-                    Text(item.label, color = LcdDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                    Text(
+                        item.label, color = LcdDim, fontSize = 10.sp, lineHeight = 11.sp,
+                        fontFamily = FontFamily.Monospace, maxLines = 1,
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             item.value,
@@ -236,6 +246,7 @@ private fun RatesBox(quotes: List<Quote>, compact: Boolean) {
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = if (compact) 15.sp else 17.sp,
+                            lineHeight = if (compact) 17.sp else 19.sp,
                             maxLines = 1,
                         )
                         item.changePct?.let { ch ->
@@ -258,6 +269,7 @@ private fun RatesBox(quotes: List<Quote>, compact: Boolean) {
 @Composable
 fun NewsTicker(info: InfoViewModel) {
     val news by info.news.collectAsStateWithLifecycle()
+    val failed by info.newsFailed.collectAsStateWithLifecycle()
     Row(
         Modifier
             .fillMaxWidth()
@@ -275,7 +287,9 @@ fun NewsTicker(info: InfoViewModel) {
             Text("AA GÜNDEM", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
         Spacer(Modifier.width(10.dp))
-        val text = if (news.isEmpty()) "Haberler yükleniyor…" else news.joinToString("     ●     ")
+        val text = if (news.isEmpty()) {
+            if (failed) "Haberler alınamadı, bir dakika içinde yeniden denenecek…" else "Haberler yükleniyor…"
+        } else news.joinToString("     ●     ")
         Text(
             text,
             color = Color(0xFFECEEF1),

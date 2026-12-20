@@ -9,15 +9,13 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
-import android.util.Xml
+import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParser
 import java.io.IOException
-import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -257,27 +255,33 @@ class InfoRepository(private val context: Context) {
     // ---------------- Haberler ----------------
 
     suspend fun headlines(): List<String> = withContext(Dispatchers.IO) {
-        val xml = Http.get("https://www.aa.com.tr/tr/rss/default?cat=guncel")
-        val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        parser.setInput(StringReader(xml))
-        val titles = ArrayList<String>()
-        var inItem = false
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "item", "entry" -> inItem = true
-                    "title" -> if (inItem) {
-                        val t = parser.nextText().replace(Regex("\\s+"), " ").trim()
-                        if (t.isNotEmpty()) titles += t
-                    }
-                }
-                XmlPullParser.END_TAG -> if (parser.name == "item" || parser.name == "entry") inItem = false
+        var lastError: Exception? = null
+        for (url in NEWS_SOURCES) {
+            try {
+                val titles = parseFeedTitles(Http.get(url))
+                    .map { it.removeSuffix(" - Anadolu Ajansı").removeSuffix(" - AA").trim() }
+                    .filter { it.length > 8 }
+                    .distinct()
+                    .take(25)
+                if (titles.isNotEmpty()) return@withContext titles
+            } catch (e: Exception) {
+                lastError = e
             }
-            event = parser.next()
         }
-        titles.distinct().take(25)
+        throw lastError ?: IOException("Haber bulunamadı")
+    }
+
+    /** RSS/Atom başlıklarını hoşgörülü biçimde okur (bozuk XML'de de çalışır). */
+    private fun parseFeedTitles(xml: String): List<String> {
+        val itemRe = Regex("<(item|entry)\\b[^>]*>(.*?)</\\1>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val titleRe = Regex("<title\\b[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        return itemRe.findAll(xml).mapNotNull { m ->
+            val raw = titleRe.find(m.groupValues[2])?.groupValues?.get(1) ?: return@mapNotNull null
+            val noCdata = raw.replace("<![CDATA[", "").replace("]]>", "")
+            HtmlCompat.fromHtml(noCdata, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
+                .replace(Regex("\\s+"), " ").trim()
+                .ifEmpty { null }
+        }.toList()
     }
 
     companion object {
@@ -285,6 +289,14 @@ class InfoRepository(private val context: Context) {
         const val EURO = "EURO"
         const val BIST = "BIST 100"
         const val GRAM = "GRAM ALTIN"
+
+        private val NEWS_SOURCES = listOf(
+            "https://www.aa.com.tr/tr/rss/default?cat=guncel",
+            "https://www.aa.com.tr/tr/rss/default?cat=gundem",
+            "https://www.aa.com.tr/tr/rss/default?cat=live",
+            // Yedek: Google Haberler üzerinden yalnızca AA başlıkları
+            "https://news.google.com/rss/search?q=site:aa.com.tr&hl=tr&gl=TR&ceid=TR:tr",
+        )
     }
 }
 
@@ -294,8 +306,12 @@ object Http {
             connectTimeout = 10_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) ArabaRadyosu/1.1")
-            setRequestProperty("Accept", "*/*")
+            setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36",
+            )
+            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, application/json, */*")
+            setRequestProperty("Accept-Language", "tr-TR,tr;q=0.9")
         }
         try {
             val code = conn.responseCode
