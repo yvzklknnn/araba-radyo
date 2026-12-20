@@ -22,6 +22,7 @@ Reklamsız, sade bir Türk radyosu uygulaması. Eski bir araba radyosu görünü
 - Üst bilgi çubuğu: solda konuma göre hava durumu, sıcaklık ve yer adı ([Open-Meteo](https://open-meteo.com)); ortada saat ve tarih; sağda dönen kutuda dolar, euro, BIST 100 ve gram altın
 - Altta kayan yazı: Anadolu Ajansı gündem başlıkları (AA RSS)
 - Araç ekranları (CarPlay/Android Auto üzerinden çalışan T-Box gibi Android kutular) için geniş ve alçak ekranda sıkı yerleşim
+- Telefon görüşmesi gelince radyo tamamen susar ve ses kanalını görüşmeye bırakır; görüşme bitince kendiliğinden yeniden başlar
 - Reklam yok, takip yok, hesap yok
 
 ## Derleme

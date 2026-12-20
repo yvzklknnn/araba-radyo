@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -39,6 +40,30 @@ class RadioService : MediaSessionService() {
     private val handler = Handler(Looper.getMainLooper())
     private var retriedOnce = false
 
+    // ---- Telefon görüşmesi ----
+    // Görüşme sırasında (CarPlay/T-Box üzerinden veya telefonda) radyo sesi tamamen
+    // bırakır: çalmayı durdurur ve ses çıkışını serbest bırakır. Görüşme bitince
+    // canlı yayına kaldığı yerden değil, şu anki yayına yeniden bağlanır.
+    private lateinit var audioManager: AudioManager
+    private var stoppedForCall = false
+    private var lastMode = AudioManager.MODE_NORMAL
+    private var modeListener: Any? = null // AudioManager.OnModeChangedListener (Android 12+)
+    private val modePoll = object : Runnable {
+        override fun run() {
+            onAudioMode(audioManager.mode)
+            handler.postDelayed(this, 700)
+        }
+    }
+    private val resumeAfterCall = Runnable {
+        if (!isCallMode(audioManager.mode) && stoppedForCall) {
+            stoppedForCall = false
+            if (player.currentMediaItem != null) {
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
     private val sleepRunnable = Runnable {
         player.stop()
         Prefs.setSleepEnd(this, 0L)
@@ -46,6 +71,7 @@ class RadioService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        audioManager = getSystemService(AudioManager::class.java)
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -73,7 +99,22 @@ class RadioService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) retriedOnce = false
             }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Kullanıcı görüşme sırasında elle çal derse otomatik devam etme.
+                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    stoppedForCall = false
+                }
+            }
         })
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            val l = AudioManager.OnModeChangedListener { onAudioMode(it) }
+            modeListener = l
+            audioManager.addOnModeChangedListener(mainExecutor, l)
+        } else {
+            handler.post(modePoll)
+        }
 
         val openApp = PendingIntent.getActivity(
             this, 0,
@@ -98,6 +139,26 @@ class RadioService : MediaSessionService() {
                 }
             })
             .build()
+    }
+
+    private fun isCallMode(mode: Int): Boolean =
+        // RINGTONE, IN_CALL, IN_COMMUNICATION, CALL_SCREENING ve yönlendirme modları
+        mode != AudioManager.MODE_NORMAL && mode > 0
+
+    private fun onAudioMode(mode: Int) {
+        if (mode == lastMode) return
+        lastMode = mode
+        if (isCallMode(mode)) {
+            handler.removeCallbacks(resumeAfterCall)
+            if (player.playWhenReady || player.isPlaying) {
+                stoppedForCall = true
+                player.stop()
+            }
+        } else if (stoppedForCall) {
+            // Kısa bir bekleme: araç ses kanalının görüşmeden geri dönmesi için.
+            handler.removeCallbacks(resumeAfterCall)
+            handler.postDelayed(resumeAfterCall, 2_000)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -156,6 +217,11 @@ class RadioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            (modeListener as? AudioManager.OnModeChangedListener)?.let {
+                runCatching { audioManager.removeOnModeChangedListener(it) }
+            }
+        }
         handler.removeCallbacksAndMessages(null)
         Prefs.setSleepEnd(this, 0L)
         session?.run {
