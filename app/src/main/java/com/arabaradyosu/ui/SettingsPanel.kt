@@ -23,12 +23,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +97,26 @@ fun SettingsPanel() {
         item {
             Toggle("Araç / T-Box açılınca çal", s.autoPlayOnBoot, note = "Cihaz açılır açılmaz son istasyon başlar.") { v ->
                 set { it.copy(autoPlayOnBoot = v) }
+            }
+        }
+        item { Header("YouTube") }
+        item {
+            var key by remember(s.youtubeKey) { mutableStateOf(s.youtubeKey) }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text("YouTube Data API anahtarı", color = t.onBg, fontSize = 15.sp)
+                Text("Şarkı araması için gerekli. Nasıl alınacağı GitHub'daki README'de.", color = t.onBgDim, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it.trim() },
+                        singleLine = true,
+                        placeholder = { Text("AIza…") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = { set { it.copy(youtubeKey = key) } }) { Text("Kaydet") }
+                }
             }
         }
         item {

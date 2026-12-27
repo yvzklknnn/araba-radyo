@@ -147,7 +147,7 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boole
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState())
             )
-            Column(Modifier.weight(1f)) { StationSection(ui, vm) }
+            Column(Modifier.weight(1f)) { StationSection(ui, vm, compact) }
         }
     } else {
         Column(
@@ -156,7 +156,7 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boole
                 .padding(contentPadding)
         ) {
             face(Modifier)
-            StationSection(ui, vm)
+            StationSection(ui, vm, compact)
         }
     }
 
@@ -189,7 +189,7 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boole
 }
 
 @Composable
-private fun StationSection(ui: UiState, vm: MainViewModel) {
+private fun StationSection(ui: UiState, vm: MainViewModel, compact: Boolean) {
     TabRow(
         selectedTabIndex = ui.tab.ordinal,
         containerColor = MaterialTheme.colorScheme.background,
@@ -198,12 +198,17 @@ private fun StationSection(ui: UiState, vm: MainViewModel) {
         Tab(
             selected = ui.tab == Tab.FAVORITES,
             onClick = { vm.setTab(Tab.FAVORITES) },
-            text = { Text("Favoriler (${ui.favorites.size})") },
+            text = { Text("Favoriler (${ui.favorites.size})", maxLines = 1) },
         )
         Tab(
             selected = ui.tab == Tab.ALL,
             onClick = { vm.setTab(Tab.ALL) },
-            text = { Text("Tüm İstasyonlar", maxLines = 1) },
+            text = { Text("İstasyonlar", maxLines = 1) },
+        )
+        Tab(
+            selected = ui.tab == Tab.YOUTUBE,
+            onClick = { vm.setTab(Tab.YOUTUBE) },
+            text = { Text("YouTube", maxLines = 1) },
         )
         Tab(
             selected = ui.tab == Tab.SETTINGS,
@@ -214,6 +219,14 @@ private fun StationSection(ui: UiState, vm: MainViewModel) {
 
     if (ui.tab == Tab.SETTINGS) {
         SettingsPanel()
+        return
+    }
+    if (ui.tab == Tab.YOUTUBE) {
+        YouTubePanel(
+            radioPlaying = ui.isPlaying || ui.isBuffering,
+            compact = compact,
+            onStartPlaying = vm::stopRadio,
+        )
         return
     }
 

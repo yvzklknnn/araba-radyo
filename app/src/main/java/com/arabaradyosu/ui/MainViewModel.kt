@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Tab { FAVORITES, ALL, SETTINGS }
+enum class Tab { FAVORITES, ALL, YOUTUBE, SETTINGS }
 
 data class UiState(
     val stations: List<Station> = emptyList(),
@@ -45,7 +45,7 @@ data class UiState(
             val base = when (tab) {
                 Tab.FAVORITES -> favorites
                 Tab.ALL -> stations
-                Tab.SETTINGS -> return emptyList()
+                Tab.SETTINGS, Tab.YOUTUBE -> return emptyList()
             }
             val q = query.trim().lowercase()
             if (q.isEmpty()) return base
@@ -168,6 +168,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             prepare()
             play()
         }
+    }
+
+    /** YouTube çalmaya başlayınca radyoyu sustur. */
+    fun stopRadio() {
+        controller?.let { if (it.isPlaying || it.playWhenReady) it.stop() }
     }
 
     fun togglePlay() {

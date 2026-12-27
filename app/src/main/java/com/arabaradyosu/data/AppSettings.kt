@@ -16,6 +16,7 @@ data class AppSettings(
     val showWaves: Boolean = true,
     val autoPlayOnOpen: Boolean = true,
     val autoPlayOnBoot: Boolean = true,
+    val youtubeKey: String = "",
 )
 
 /** Ayarlar sekmesindeki seçimler. Cihazda saklanır, tüm ekranlar aynı akıştan okur. */
@@ -55,6 +56,7 @@ object SettingsStore {
             showWaves = p.getBoolean(P + "waves", d.showWaves),
             autoPlayOnOpen = p.getBoolean(P + "autoplay_open", d.autoPlayOnOpen),
             autoPlayOnBoot = p.getBoolean(P + "autoplay_boot", d.autoPlayOnBoot),
+            youtubeKey = p.getString(P + "yt_key", "").orEmpty(),
         )
     }
 
@@ -70,6 +72,7 @@ object SettingsStore {
             .putBoolean(P + "waves", s.showWaves)
             .putBoolean(P + "autoplay_open", s.autoPlayOnOpen)
             .putBoolean(P + "autoplay_boot", s.autoPlayOnBoot)
+            .putString(P + "yt_key", s.youtubeKey)
             .apply()
     }
 }
