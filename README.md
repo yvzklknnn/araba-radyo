@@ -23,6 +23,10 @@ Reklamsız, sade bir Türk radyosu uygulaması. Eski bir araba radyosu görünü
 - Altta kayan yazı: Anadolu Ajansı gündem başlıkları (AA RSS)
 - Araç ekranları (CarPlay/Android Auto üzerinden çalışan T-Box gibi Android kutular) için geniş ve alçak ekranda sıkı yerleşim
 - Telefon görüşmesi gelince radyo tamamen susar ve ses kanalını görüşmeye bırakır; görüşme bitince kendiliğinden yeniden başlar
+- **Ayarlar** sekmesi: hava durumu, saat, kurlar, haber kayan yazısı, frekans skalası, ana ekran tuşu ve ses dalgaları tek tek açılıp kapanır
+- **5 arayüz teması**: Klasik, Gece Mavisi, Ahşap Retro, Spor Kırmızı, Modern Sade
+- Uygulama açılınca ve araç / T-Box açılınca son istasyon kendiliğinden çalar; internet kopup gelince yayın kendiliğinden devam eder
+- **Şimdi çalıyor** ekranı (LCD'ye dokunun): şarkı ve sanatçı adı, hareket eden ses dalgaları
 - Reklam yok, takip yok, hesap yok
 
 ## Derleme

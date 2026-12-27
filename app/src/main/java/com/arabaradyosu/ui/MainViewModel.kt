@@ -12,6 +12,7 @@ import androidx.media3.session.SessionToken
 import com.arabaradyosu.alarm.AlarmSettings
 import com.arabaradyosu.alarm.RadioAlarm
 import com.arabaradyosu.data.Prefs
+import com.arabaradyosu.data.SettingsStore
 import com.arabaradyosu.data.Station
 import com.arabaradyosu.data.StationRepository
 import com.arabaradyosu.player.RadioService
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Tab { FAVORITES, ALL }
+enum class Tab { FAVORITES, ALL, SETTINGS }
 
 data class UiState(
     val stations: List<Station> = emptyList(),
@@ -41,13 +42,28 @@ data class UiState(
 ) {
     val visibleStations: List<Station>
         get() {
-            val base = if (tab == Tab.FAVORITES) favorites else stations
+            val base = when (tab) {
+                Tab.FAVORITES -> favorites
+                Tab.ALL -> stations
+                Tab.SETTINGS -> return emptyList()
+            }
             val q = query.trim().lowercase()
             if (q.isEmpty()) return base
             return base.filter { it.name.lowercase().contains(q) || it.tags.lowercase().contains(q) }
         }
 
     fun isFavorite(s: Station) = favorites.any { it.id == s.id }
+
+    /** Yayındaki "Sanatçı - Şarkı" bilgisinden şarkı adı ve sanatçı. */
+    private val songParts: Pair<String?, String?>
+        get() {
+            val np = nowPlaying?.trim().orEmpty()
+            if (np.isEmpty()) return null to null
+            val i = np.indexOf(" - ")
+            return if (i > 0) np.substring(i + 3).trim() to np.substring(0, i).trim() else np to null
+        }
+    val songTitle: String? get() = songParts.first?.ifBlank { null }
+    val songArtist: String? get() = songParts.second?.ifBlank { null }
 }
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -86,8 +102,17 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 controller = c
                 c.addListener(listener)
                 syncFromPlayer(c)
+                autoPlayIfWanted(c)
             }
         }, ContextCompat.getMainExecutor(app))
+    }
+
+    /** Uygulama açılır açılmaz son istasyonu çal (Ayarlar › Açılışta çal). */
+    private fun autoPlayIfWanted(c: MediaController) {
+        if (!SettingsStore.current(app).autoPlayOnOpen) return
+        if (c.isPlaying || c.playWhenReady) return
+        val st = _ui.value.current ?: _ui.value.favorites.firstOrNull() ?: return
+        play(st)
     }
 
     private fun syncFromPlayer(p: Player) {

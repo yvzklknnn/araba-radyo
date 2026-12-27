@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.arabaradyosu.MainActivity
 import com.arabaradyosu.data.Prefs
+import com.arabaradyosu.data.SettingsStore
 import com.arabaradyosu.data.Station
 import com.arabaradyosu.player.RadioService
 import org.json.JSONObject
@@ -102,6 +103,15 @@ class AlarmReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) RadioAlarm.schedule(context)
+        RadioAlarm.schedule(context)
+        // Araç / T-Box açılınca son istasyonu çal (ayarlardan kapatılabilir).
+        if (SettingsStore.current(context).autoPlayOnBoot) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, RadioService::class.java).setAction(RadioService.ACTION_PLAY_LAST),
+                )
+            }
+        }
     }
 }

@@ -17,7 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.arabaradyosu.data.SettingsStore
+import com.arabaradyosu.ui.LocalRadioTheme
+import com.arabaradyosu.ui.RadioThemes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,7 +44,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = AppColors) {
+            val settings by remember { SettingsStore.get(this) }.collectAsStateWithLifecycle()
+            val theme = RadioThemes.getOrElse(settings.theme) { RadioThemes[0] }
+            val colors = AppColors.copy(
+                primary = theme.accent,
+                background = theme.appBg,
+                surface = theme.appBg,
+                onBackground = theme.onBg,
+                onSurface = theme.onBg,
+                onSurfaceVariant = theme.onBgDim,
+            )
+            CompositionLocalProvider(LocalRadioTheme provides theme) {
+            MaterialTheme(colorScheme = colors) {
                 val permissions = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
                 ) { result ->
@@ -55,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // Araç ekranları geniş ve alçaktır: yükseklik azsa sıkı düzen.
                 val compact = LocalConfiguration.current.screenHeightDp < 520
-                Scaffold(containerColor = AppColors.background) { padding ->
+                Scaffold(containerColor = theme.appBg) { padding ->
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -68,6 +86,7 @@ class MainActivity : ComponentActivity() {
                         NewsTicker(info)
                     }
                 }
+            }
             }
         }
     }

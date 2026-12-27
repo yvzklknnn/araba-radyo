@@ -53,6 +53,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.arabaradyosu.data.InfoRepository
+import com.arabaradyosu.data.SettingsStore
 import com.arabaradyosu.data.Quote
 import com.arabaradyosu.data.Weather
 import kotlinx.coroutines.Job
@@ -115,9 +116,8 @@ class InfoViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private val BarBg = Brush.verticalGradient(listOf(Color(0xFF2A2C31), Color(0xFF16171A)))
-private val Lcd = Color(0xFF9CFF57)
-private val LcdDim = Color(0xFF5E9A35)
+private val Lcd: Color @Composable get() = LocalRadioTheme.current.lcdText
+private val LcdDim: Color @Composable get() = LocalRadioTheme.current.lcdDim
 private val Up = Color(0xFF4CD964)
 private val Down = Color(0xFFFF5A4F)
 private val Amber = Color(0xFFFFB300)
@@ -125,25 +125,28 @@ private val Amber = Color(0xFFFFB300)
 /** Üst bilgi çubuğu: solda hava durumu ve konum, ortada saat ve tarih, sağda kurlar. */
 @Composable
 fun TopInfoBar(info: InfoViewModel, compact: Boolean) {
+    val context = LocalContext.current
     val weather by info.weather.collectAsStateWithLifecycle()
     val quotes by info.quotes.collectAsStateWithLifecycle()
+    val settings by remember { SettingsStore.get(context) }.collectAsStateWithLifecycle()
+    val theme = LocalRadioTheme.current
+    if (!settings.showHome && !settings.showWeather && !settings.showClock && !settings.showRates) return
     val h = if (compact) 60.dp else 68.dp
-    val context = LocalContext.current
 
     Row(
         Modifier
             .fillMaxWidth()
             .height(h)
-            .background(BarBg)
+            .background(Brush.verticalGradient(theme.bar))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Android ana ekranına dönüş
-        Box(
+        if (settings.showHome) Box(
             Modifier
                 .size(if (compact) 44.dp else 48.dp)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFFF1F3F5), Color(0xFFC9CED6), Color(0xFF8A9099))))
+                .background(Brush.radialGradient(theme.knob))
                 .border(2.dp, Color(0xFF15161A), CircleShape)
                 .clickable {
                     runCatching {
@@ -159,16 +162,18 @@ fun TopInfoBar(info: InfoViewModel, compact: Boolean) {
             Icon(
                 Icons.Filled.Home,
                 contentDescription = "Ana ekran",
-                tint = Color(0xFF1C1D20),
+                tint = theme.knobIcon,
                 modifier = Modifier.size(if (compact) 26.dp else 28.dp),
             )
         }
-        Spacer(Modifier.width(12.dp))
+        if (settings.showHome) Spacer(Modifier.width(12.dp))
 
         // Sol: hava durumu
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             val w = weather
-            if (w == null) {
+            if (!settings.showWeather) {
+                // gizli
+            } else if (w == null) {
                 Text("Hava durumu…", color = Color(0xFFA9AFB8), fontSize = 13.sp)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,11 +203,11 @@ fun TopInfoBar(info: InfoViewModel, compact: Boolean) {
         }
 
         // Orta: saat ve tarih
-        Clock(Modifier.weight(1f), compact)
+        if (settings.showClock) Clock(Modifier.weight(1f), compact) else Spacer(Modifier.weight(1f))
 
         // Sağ: değişen kur kutusu
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            RatesBox(quotes, compact)
+            if (settings.showRates) RatesBox(quotes, compact)
         }
     }
 }
@@ -255,8 +260,8 @@ private fun RatesBox(quotes: List<Quote>, compact: Boolean) {
             .widthIn(min = 150.dp, max = 230.dp)
             .height(if (compact) 42.dp else 48.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF16240F))
-            .border(1.dp, Color(0xFF8A9099), RoundedCornerShape(8.dp))
+            .background(LocalRadioTheme.current.lcdBg)
+            .border(1.dp, LocalRadioTheme.current.border.last(), RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -307,6 +312,9 @@ private fun RatesBox(quotes: List<Quote>, compact: Boolean) {
 fun NewsTicker(info: InfoViewModel) {
     val news by info.news.collectAsStateWithLifecycle()
     val failed by info.newsFailed.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val settings by remember { SettingsStore.get(context) }.collectAsStateWithLifecycle()
+    if (!settings.showNews) return
     Row(
         Modifier
             .fillMaxWidth()

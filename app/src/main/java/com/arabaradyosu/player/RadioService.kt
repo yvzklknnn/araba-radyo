@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -20,6 +22,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.arabaradyosu.MainActivity
@@ -40,7 +46,16 @@ class RadioService : MediaSessionService() {
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
     private val handler = Handler(Looper.getMainLooper())
-    private var retriedOnce = false
+    private var retryCount = 0
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val retryRunnable = Runnable {
+        if (player.currentMediaItem != null && player.playWhenReady && !stoppedForCall &&
+            player.playbackState == Player.STATE_IDLE
+        ) {
+            player.prepare()
+        }
+    }
 
     // ---- Telefon görüşmesi ----
     // Görüşme sırasında (CarPlay/T-Box üzerinden veya telefonda) radyo sesi tamamen
@@ -88,18 +103,18 @@ class RadioService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                // Canlı yayınlarda kısa kopmalar olur: bir kez yeniden dene.
-                if (!retriedOnce && player.currentMediaItem != null) {
-                    retriedOnce = true
-                    handler.postDelayed({
-                        player.prepare()
-                        player.play()
-                    }, 1500)
+                // Canlı yayınlarda kopmalar olur (tünel, çekmeyen yer, araç yeni açıldı):
+                // artan aralıklarla yeniden dene; internet gelince de hemen dene.
+                if (player.currentMediaItem != null && retryCount < 8) {
+                    val wait = (2_000L shl retryCount).coerceAtMost(30_000L)
+                    retryCount++
+                    handler.removeCallbacks(retryRunnable)
+                    handler.postDelayed(retryRunnable, wait)
                 }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) retriedOnce = false
+                if (isPlaying) retryCount = 0
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -109,6 +124,29 @@ class RadioService : MediaSessionService() {
                 }
             }
         })
+
+        audioSession.value = player.audioSessionId
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
+                audioSession.value = audioSessionId
+            }
+        })
+
+        // İnternet geri geldiğinde kopan yayına yeniden bağlan.
+        runCatching {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    handler.post {
+                        retryCount = 0
+                        handler.removeCallbacks(retryRunnable)
+                        handler.postDelayed(retryRunnable, 1_000)
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        }
 
         if (Build.VERSION.SDK_INT >= 31) {
             val l = AudioManager.OnModeChangedListener { onAudioMode(it) }
@@ -211,6 +249,7 @@ class RadioService : MediaSessionService() {
         when (intent?.action) {
             ACTION_SLEEP -> setSleepTimer(intent.getIntExtra(EXTRA_MINUTES, 0))
             ACTION_ALARM -> startAlarm()
+            ACTION_PLAY_LAST -> startLast()
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -231,7 +270,22 @@ class RadioService : MediaSessionService() {
             stopSelf()
             return
         }
-        // Alarmla başlatıldığımızda hemen ön plana geçmeliyiz; Media3 bildirimi
+        startForegroundAndPlay(station)
+    }
+
+    /** Araç / T-Box açıldığında son çalınan istasyonu başlatır. */
+    private fun startLast() {
+        if (player.isPlaying) return
+        val repo = StationRepository(this)
+        val station = repo.lastStation() ?: repo.favorites().firstOrNull() ?: run {
+            stopSelf()
+            return
+        }
+        startForegroundAndPlay(station)
+    }
+
+    private fun startForegroundAndPlay(station: Station) {
+        // Arka plandan başlatıldığımızda hemen ön plana geçmeliyiz; Media3 bildirimi
         // aynı kimlikle (1001) bunun yerini alır.
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -261,6 +315,10 @@ class RadioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { cb ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+        }
+        audioSession.value = 0
         if (Build.VERSION.SDK_INT >= 31) {
             (modeListener as? AudioManager.OnModeChangedListener)?.let {
                 runCatching { audioManager.removeOnModeChangedListener(it) }
@@ -279,6 +337,11 @@ class RadioService : MediaSessionService() {
     companion object {
         const val ACTION_SLEEP = "com.arabaradyosu.SLEEP"
         const val ACTION_ALARM = "com.arabaradyosu.ALARM"
+        const val ACTION_PLAY_LAST = "com.arabaradyosu.PLAY_LAST"
+
+        /** Ses dalgası ekranı için oynatıcının ses oturumu. */
+        private val audioSession = MutableStateFlow(0)
+        val audioSessionId: StateFlow<Int> = audioSession.asStateFlow()
         const val EXTRA_MINUTES = "minutes"
         private const val ALARM_CHANNEL = "alarm"
         private const val MEDIA_NOTIFICATION_ID = 1001

@@ -84,22 +84,24 @@ import androidx.compose.foundation.Canvas
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.arabaradyosu.alarm.AlarmSettings
+import com.arabaradyosu.data.SettingsStore
 import com.arabaradyosu.data.Station
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-private val Chrome = Color(0xFFC9CED6)
-private val ChromeDark = Color(0xFF8A9099)
-private val LcdBg = Color(0xFF16240F)
-private val LcdText = Color(0xFF9CFF57)
-private val LcdDim = Color(0xFF5E9A35)
-private val Amber = Color(0xFFFFB300)
-private val NeedleRed = Color(0xFFFF3B30)
+// Renkler seçili temadan gelir (Ayarlar › Arayüz).
+private val LcdBg: Color @Composable get() = LocalRadioTheme.current.lcdBg
+private val LcdText: Color @Composable get() = LocalRadioTheme.current.lcdText
+private val LcdDim: Color @Composable get() = LocalRadioTheme.current.lcdDim
+private val Amber: Color @Composable get() = LocalRadioTheme.current.accent
 private const val PRESET_COUNT = 8
 
 @Composable
 fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boolean = false) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val settings by remember { SettingsStore.get(context) }.collectAsStateWithLifecycle()
+    var showNowPlaying by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showAlarm by remember { mutableStateOf(false) }
 
@@ -124,6 +126,9 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boole
             onSleep = { showSleep = true },
             onAlarm = { showAlarm = true },
             onPreset = vm::play,
+            onLcd = { showNowPlaying = true },
+            showDial = settings.showDial,
+            showWaves = settings.showWaves,
             modifier = mod,
             compact = compact && landscape,
         )
@@ -153,6 +158,17 @@ fun RadioScreen(vm: MainViewModel, contentPadding: PaddingValues, compact: Boole
             face(Modifier)
             StationSection(ui, vm)
         }
+    }
+
+    if (showNowPlaying) {
+        NowPlayingScreen(
+            ui = ui,
+            compact = compact && landscape,
+            onClose = { showNowPlaying = false },
+            onPlay = vm::togglePlay,
+            onPrev = { vm.skip(-1) },
+            onNext = { vm.skip(1) },
+        )
     }
 
     if (showSleep) {
@@ -187,8 +203,18 @@ private fun StationSection(ui: UiState, vm: MainViewModel) {
         Tab(
             selected = ui.tab == Tab.ALL,
             onClick = { vm.setTab(Tab.ALL) },
-            text = { Text("Tüm İstasyonlar") },
+            text = { Text("Tüm İstasyonlar", maxLines = 1) },
         )
+        Tab(
+            selected = ui.tab == Tab.SETTINGS,
+            onClick = { vm.setTab(Tab.SETTINGS) },
+            text = { Text("Ayarlar", maxLines = 1) },
+        )
+    }
+
+    if (ui.tab == Tab.SETTINGS) {
+        SettingsPanel()
+        return
     }
 
     if (ui.tab == Tab.ALL || ui.favorites.size > 8) {
@@ -270,25 +296,30 @@ private fun RadioFace(
     onSleep: () -> Unit,
     onAlarm: () -> Unit,
     onPreset: (Station) -> Unit,
+    onLcd: () -> Unit,
+    showDial: Boolean,
+    showWaves: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
+    val theme = LocalRadioTheme.current
     Column(
         modifier
             .fillMaxWidth()
             .padding(if (compact) 8.dp else 12.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF45484E), Color(0xFF26282C), Color(0xFF1C1D20))))
-            .border(2.dp, Brush.verticalGradient(listOf(Chrome, ChromeDark)), RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(theme.face))
+            .border(2.dp, Brush.verticalGradient(theme.border), RoundedCornerShape(18.dp))
             .padding(14.dp),
     ) {
-        // LCD ekran
+        // LCD ekran (dokununca "Şimdi çalıyor" ekranı açılır)
         Column(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .background(LcdBg)
                 .border(1.dp, Color.Black, RoundedCornerShape(8.dp))
+                .clickable(onClick = onLcd)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Text(
@@ -302,7 +333,7 @@ private fun RadioFace(
             )
             val status = when {
                 ui.isBuffering -> "BAĞLANIYOR…"
-                ui.isPlaying -> "▶ " + (ui.nowPlaying ?: "CANLI YAYIN")
+                ui.isPlaying -> "▶ " + (ui.nowPlaying?.uppercase() ?: "CANLI YAYIN")
                 ui.playError -> "YAYIN AÇILAMADI"
                 ui.current == null -> "BİR İSTASYON SEÇİN"
                 else -> "■ DURDU"
@@ -320,18 +351,31 @@ private fun RadioFace(
                 if (ui.alarm.enabled && ui.alarm.station != null) add("ALARM %02d:%02d".format(ui.alarm.hour, ui.alarm.minute))
                 ui.current?.takeIf { it.bitrate > 0 }?.let { add("${it.bitrate} KBPS") }
             }
-            if (extras.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     extras.joinToString("  ·  "),
                     color = LcdDim,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
                     maxLines = 1,
+                    modifier = Modifier.weight(1f),
                 )
+                if (showWaves && (ui.isPlaying || ui.isBuffering)) {
+                    val levels = rememberAudioLevels(active = ui.isPlaying, bars = 16)
+                    WaveBars(
+                        levels = levels,
+                        top = LcdText,
+                        bottom = LcdDim,
+                        mirror = false,
+                        modifier = Modifier
+                            .width(96.dp)
+                            .height(18.dp),
+                    )
+                }
             }
         }
 
-        if (!compact) {
+        if (!compact && showDial) {
             Spacer(Modifier.height(10.dp))
             FrequencyDial(ui.current?.id)
         }
@@ -343,15 +387,15 @@ private fun RadioFace(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KnobButton(Icons.Filled.Bedtime, "Uyku zamanlayıcısı", if (compact) 46 else 58, onSleep, active = ui.sleepEnd > now)
-            KnobButton(Icons.Filled.SkipPrevious, "Önceki istasyon", if (compact) 54 else 68, onPrev)
-            KnobButton(
+            ThemedKnob(Icons.Filled.Bedtime, "Uyku zamanlayıcısı", if (compact) 46 else 58, onSleep, active = ui.sleepEnd > now)
+            ThemedKnob(Icons.Filled.SkipPrevious, "Önceki istasyon", if (compact) 54 else 68, onPrev)
+            ThemedKnob(
                 if (ui.isPlaying || ui.isBuffering) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                 if (ui.isPlaying) "Durdur" else "Çal",
                 if (compact) 66 else 88, onPlay, highlight = true,
             )
-            KnobButton(Icons.Filled.SkipNext, "Sonraki istasyon", if (compact) 54 else 68, onNext)
-            KnobButton(Icons.Filled.Alarm, "Radyo alarmı", if (compact) 46 else 58, onAlarm, active = ui.alarm.enabled)
+            ThemedKnob(Icons.Filled.SkipNext, "Sonraki istasyon", if (compact) 54 else 68, onNext)
+            ThemedKnob(Icons.Filled.Alarm, "Radyo alarmı", if (compact) 46 else 58, onAlarm, active = ui.alarm.enabled)
         }
 
         Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
@@ -371,8 +415,8 @@ private fun RadioFace(
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    if (selected) listOf(Amber, Color(0xFFB57F00))
-                                    else listOf(Color(0xFFE4E7EB), Color(0xFF9EA4AD))
+                                    if (selected) listOf(theme.accent, theme.accentDark)
+                                    else theme.preset
                                 )
                             )
                             .border(1.dp, Color(0xFF15161A), RoundedCornerShape(8.dp))
@@ -382,7 +426,7 @@ private fun RadioFace(
                         Text(
                             "${i + 1}",
                             fontWeight = FontWeight.Bold,
-                            color = if (st == null) Color(0xFF6B7079) else Color(0xFF3A3D42),
+                            color = theme.presetText.copy(alpha = if (st == null) 0.45f else 0.7f),
                             fontSize = 11.sp,
                             lineHeight = 12.sp,
                             modifier = Modifier.align(Alignment.TopStart),
@@ -390,7 +434,7 @@ private fun RadioFace(
                         Text(
                             st?.name ?: "—",
                             fontWeight = FontWeight.Bold,
-                            color = if (st == null) Color(0xFF6B7079) else Color(0xFF1C1D20),
+                            color = if (selected) Color(0xFF1C1D20) else theme.presetText.copy(alpha = if (st == null) 0.45f else 1f),
                             fontSize = if (compact) 13.sp else 14.sp,
                             lineHeight = if (compact) 15.sp else 16.sp,
                             maxLines = if (compact) 1 else 2,
@@ -412,11 +456,14 @@ private fun FrequencyDial(stationId: String?) {
     // Gerçek frekans bilinmediği için her istasyona sabit bir ibre konumu verilir.
     val target = stationId?.let { (abs(it.hashCode()) % 1000) / 1000f } ?: 0.5f
     val pos by animateFloatAsState(target, animationSpec = tween(700), label = "needle")
+    val theme = LocalRadioTheme.current
+    val ink = theme.dialInk
+    val needle = theme.needle
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFD98A), Color(0xFFF0B544))))
+            .background(Brush.verticalGradient(theme.dial))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Canvas(
@@ -429,25 +476,25 @@ private fun FrequencyDial(stationId: String?) {
                 val x = size.width * i / ticks
                 val long = i % 5 == 0
                 drawLine(
-                    Color(0xFF3B2A06),
+                    ink,
                     Offset(x, size.height),
                     Offset(x, if (long) 0f else size.height * 0.5f),
                     strokeWidth = if (long) 3f else 1.5f,
                 )
             }
             val nx = size.width * pos
-            drawLine(NeedleRed, Offset(nx, -4f), Offset(nx, size.height + 4f), strokeWidth = 6f)
+            drawLine(needle, Offset(nx, -4f), Offset(nx, size.height + 4f), strokeWidth = 6f)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("88", "92", "96", "100", "104", "108").forEach {
-                Text(it, fontSize = 10.sp, color = Color(0xFF3B2A06), fontWeight = FontWeight.Bold)
+                Text(it, fontSize = 10.sp, color = ink, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun KnobButton(
+fun ThemedKnob(
     icon: ImageVector,
     label: String,
     sizeDp: Int,
@@ -455,14 +502,15 @@ private fun KnobButton(
     highlight: Boolean = false,
     active: Boolean = false,
 ) {
+    val theme = LocalRadioTheme.current
     Box(
         Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
-                    if (highlight) listOf(Color(0xFFFFD54F), Amber, Color(0xFFB57F00))
-                    else listOf(Color(0xFFF1F3F5), Chrome, ChromeDark)
+                    if (highlight) listOf(theme.accentLight, theme.accent, theme.accentDark)
+                    else theme.knob
                 )
             )
             .border(2.dp, Color(0xFF15161A), CircleShape)
@@ -472,7 +520,11 @@ private fun KnobButton(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (active) Color(0xFFD84315) else Color(0xFF1C1D20),
+            tint = when {
+                active -> Color(0xFFD84315)
+                highlight -> Color(0xFF1C1D20)
+                else -> theme.knobIcon
+            },
             modifier = Modifier.size((sizeDp * 0.52f).dp),
         )
     }
